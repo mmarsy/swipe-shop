@@ -75,6 +75,8 @@ Represent user `u` as a long-term preference vector `p_u` and a session state `h
 
 Use a larger positive weight for a completed purchase than add-to-cart or right-swipe; use a negative weight for a left-swipe, while capping the effect of any single event. Returns/cancellations should reduce confidence in the original positive signal. Example initial relative weights for a heuristic warm start are purchase `+5`, right-swipe/add-to-cart `+2`, exposed left-swipe `-1`, and unexposed `0`; calibrate these on actual purchase outcomes rather than treating them as universal constants. The model should distinguish explicit left-swipes from no action and from unobserved items. A left-swipe may mean “not now” or a price/variant mismatch, so it is weaker evidence about general taste than a purchase is.
 
+The current MVP implements this as a compact, incrementally updated feature profile rather than learned embeddings. It stores capped brand, category, and normalized attribute weights per anonymous user, plus positive-action price means by category. Each session keeps at most 50 action summaries; the online session features decay with a six-hour half-life. Undo events reverse the target event's profile contribution. These initial weights and decay are heuristic and should be calibrated against purchase outcomes.
+
 For a candidate item `i` and context `x` (category, session state, price relative to the user's historical price band, promotion, current fulfilment, and recency), calculate a feature vector using `p_u`, `h_u,t`, item features, and collaborative embeddings.
 
 ### 3. Rank for purchase probability

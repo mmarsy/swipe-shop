@@ -24,19 +24,21 @@ Open the swipe client at `http://127.0.0.1:8000/`. The Streamlit catalogue inspe
 python -m streamlit run src/swipe_shop/web.py
 ```
 
-The API's OpenAPI page is `/docs`. Import offers from the configured eBay Browse API:
+The API's OpenAPI page is `/docs`. Import offers from all configured sources:
 
 ```powershell
 $env:EBAY_CLIENT_ID = "your-client-id"
 $env:EBAY_CLIENT_SECRET = "your-client-secret"
 swipe-shop-import "adidas jacket" --limit 100
+swipe-shop-import "kurtka adidas" --source vinted --limit 100
 ```
 
-eBay's official Browse API requires developer application credentials. The command can accept an eBay search URL with `--url`; `--limit` applies per provider and is capped at 500. `--unbounded` keeps paging and commits each page as it arrives. A bounded run can also write normalized records with `--json`. The same import is available in the web client.
+Vinted's public Poland catalogue and eBay's official Browse API are supported. eBay requires developer application credentials; when they are missing, eBay is skipped while other selected sources continue. Use `--source vinted` or `--source ebay` to select one provider. `--url` accepts a catalogue or search URL for its matching provider. `--limit` applies per provider and is capped at 500. `--unbounded` keeps paging and commits each page as it arrives. A bounded run can also write normalized records with `--json`. The same source selection is available in the web client.
 
 Put credentials in a root `.env` file; `python-dotenv` loads it automatically, and `.env` is ignored by Git:
 
 ```dotenv
+# Optional; needed only for eBay imports.
 EBAY_CLIENT_ID=your-client-id
 EBAY_CLIENT_SECRET=your-client-secret
 # Optional; defaults to local SQLite.
@@ -61,7 +63,7 @@ See [marketplace source support](docs/marketplace_sources.md) for provider confi
 5. `GET /cart/{anonymous_id}` reads the cart; `DELETE /cart/{anonymous_id}/{offer_id}?session_id=...` removes a listing.
 6. `POST /checkout/{anonymous_id}` records an outbound handoff and returns marketplace listing links. It does not place an order or take payment.
 
-Other useful endpoints include `GET /catalog/offers`, `GET /catalog/offers/{id}/price-history`, `GET /metrics/summary`, and `GET /health`.
+Other useful endpoints include `GET /catalog/offers`, `GET /catalog/offers/{id}/price-history`, `GET /profile/{anonymous_id}`, `GET /metrics/summary`, and `GET /health`. The profile endpoint returns the anonymous user's derived category, brand, attribute, and price preferences.
 
 ## Recommendation behavior and data limits
 

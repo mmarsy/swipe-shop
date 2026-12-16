@@ -228,5 +228,3 @@ __marimo__/
 *.sqlite3
 *.db
 *.egg-info/
-
-test*

@@ -17,22 +17,51 @@ from .db import (
     OfferRow,
     OfferSnapshot,
     ShoppingSession,
+    UserPreferenceState,
 )
 from .models import Offer
-from .errors import ScrapeError
-from .marketplaces import EbayScraper
+from .errors import MarketplaceNotConfigured, ScrapeError
+from .providers import offer_sources
 
-MODEL_VERSION = "content-session-v1"
+MODEL_VERSION = "profile-session-v2"
+PROFILE_MODEL_VERSION = "profile-v1"
 FRESHNESS_HOURS = 24
+SESSION_HALF_LIFE_HOURS = 6.0
+MAX_SESSION_ACTIONS = 50
+_EVENT_WEIGHTS = {
+    "purchase": 5.0,
+    "swipe_right": 2.0,
+    "add_to_cart": 2.0,
+    "checkout_start": 0.3,
+    "swipe_left": -1.0,
+    "cancelled": -3.0,
+    "returned": -3.0,
+    "remove_from_cart": -2.0,
+}
 
 
-def import_offers(db: Session, query: str = "", search_url: str | None = None, limit: int = 30) -> int:
-    offers: list[Offer] = []
-    for page in EbayScraper().iter_pages(query, search_url=search_url, limit=limit):
-        offers.extend(page)
-    if not offers:
-        raise ScrapeError("No marketplace offers were returned")
-    return store_offers(db, offers, query)
+def import_offers(
+    db: Session,
+    query: str = "",
+    search_url: str | None = None,
+    limit: int = 30,
+    source: str = "all",
+) -> int:
+    imported = 0
+    errors: list[str] = []
+    sources = offer_sources(query, search_url, source, limit)
+    for name, pages in sources:
+        try:
+            for page in pages:
+                imported += store_offers(db, page, query)
+        except MarketplaceNotConfigured as exc:
+            errors.append(str(exc))
+        except (ValueError, ScrapeError) as exc:
+            errors.append(f"{name}: {exc}")
+    if not imported:
+        detail = "; ".join(errors) or "No marketplace offers were returned"
+        raise ScrapeError(detail)
+    return imported
 
 
 def store_offers(db: Session, offers: list[Offer], query: str = "") -> int:
@@ -78,15 +107,130 @@ def new_session(db: Session, anonymous_id: str, category: str | None = None) -> 
     return session
 
 
-def _positive_weight(event_type: str) -> float:
-    return {
-        "purchase": 5.0,
-        "swipe_right": 2.0,
-        "add_to_cart": 2.0,
-        "checkout_start": 0.3,
-        "cancelled": -3.0,
-        "returned": -3.0,
-    }.get(event_type, 0.0)
+def _item_features(item: OfferRow) -> list[str]:
+    features = []
+    if item.brand:
+        features.append(f"brand:{item.brand.strip().casefold()}")
+    for key, value in (item.attributes or {}).items():
+        if value:
+            features.append(f"attribute:{key.strip().casefold()}:{value.strip().casefold()}")
+    return features
+
+
+def _add_weight(features: dict[str, float], keys: list[str], weight: float) -> None:
+    for key in keys:
+        features[key] = max(-50.0, min(50.0, features.get(key, 0.0) + weight))
+        if abs(features[key]) < 0.01:
+            features.pop(key)
+
+
+def update_profile_state(db: Session, session: ShoppingSession, event: InteractionEvent) -> None:
+    """Apply one durable event to the long-term profile and bounded session summary."""
+    if event.event_type != "undo" and event.event_type not in _EVENT_WEIGHTS:
+        return
+    db.flush()
+    profile = db.get(UserPreferenceState, session.anonymous_id)
+    if profile is None:
+        profile = UserPreferenceState(anonymous_id=session.anonymous_id)
+        db.add(profile)
+
+    feature_weights = dict(profile.feature_weights or {})
+    category_weights = dict(profile.category_weights or {})
+    price_stats = {key: dict(value) for key, value in (profile.price_stats or {}).items()}
+    session_state = dict(session.profile_state or {})
+    actions = list(session_state.get("actions", []))
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+
+    if event.event_type == "undo":
+        target_id = (event.payload or {}).get("undo_of")
+        target = db.get(InteractionEvent, target_id) if target_id else None
+        if target and target.offer_id:
+            item = db.get(OfferRow, target.offer_id)
+            delta = -_EVENT_WEIGHTS.get(target.event_type, 0.0)
+            if item and delta:
+                _add_weight(feature_weights, _item_features(item), delta)
+                category_weights[item.category] = max(-50.0, min(50.0, category_weights.get(item.category, 0.0) + delta))
+                if target.event_type in {"purchase", "swipe_right", "add_to_cart"}:
+                    stats = price_stats.get(item.category, {"weighted_sum": 0.0, "weight": 0.0})
+                    stats["weighted_sum"] += delta * float(item.price_amount)
+                    stats["weight"] = max(0.0, stats["weight"] + delta)
+                    if stats["weight"] < 0.01:
+                        price_stats.pop(item.category, None)
+                    else:
+                        price_stats[item.category] = stats
+                elif target.event_type in {"cancelled", "returned"}:
+                    price_delta = -float((target.payload or {}).get("profile_price_weight_delta", 0.0))
+                    if price_delta:
+                        stats = price_stats.setdefault(item.category, {"weighted_sum": 0.0, "weight": 0.0})
+                        stats["weighted_sum"] += price_delta * float(item.price_amount)
+                        stats["weight"] = max(0.0, stats["weight"] + price_delta)
+                        if stats["weight"] < 0.01:
+                            price_stats.pop(item.category, None)
+            actions = [
+                {**action, "weight": 0.0} if action.get("event_id") == target_id else action
+                for action in actions
+            ]
+    else:
+        weight = _EVENT_WEIGHTS.get(event.event_type, 0.0)
+        item = db.get(OfferRow, event.offer_id) if event.offer_id else None
+        if item and weight:
+            _add_weight(feature_weights, _item_features(item), weight)
+            category_weights[item.category] = max(-50.0, min(50.0, category_weights.get(item.category, 0.0) + weight))
+            if event.event_type in {"purchase", "swipe_right", "add_to_cart"}:
+                stats = price_stats.setdefault(item.category, {"weighted_sum": 0.0, "weight": 0.0})
+                stats["weighted_sum"] += weight * float(item.price_amount)
+                stats["weight"] += weight
+            elif event.event_type in {"cancelled", "returned"}:
+                stats = price_stats.get(item.category)
+                price_delta = -min(abs(weight), float(stats.get("weight", 0.0))) if stats else 0.0
+                if price_delta:
+                    stats["weighted_sum"] += price_delta * float(item.price_amount)
+                    stats["weight"] += price_delta
+                    if stats["weight"] < 0.01:
+                        price_stats.pop(item.category, None)
+                    event.payload = {**(event.payload or {}), "profile_price_weight_delta": price_delta}
+            actions.append({
+                "event_id": event.event_id,
+                "created_at": now.isoformat(),
+                "weight": weight,
+                "features": _item_features(item),
+                "category": item.category,
+                "price": float(item.price_amount),
+            })
+
+    actions = actions[-MAX_SESSION_ACTIONS:]
+    session_features: dict[str, float] = {}
+    session_category_weights: dict[str, float] = {}
+    price_sum = 0.0
+    price_weight = 0.0
+    for action in actions:
+        event_time = datetime.fromisoformat(action["created_at"])
+        age_hours = max((now - event_time).total_seconds() / 3600.0, 0.0)
+        decay = exp(-0.69314718056 * age_hours / SESSION_HALF_LIFE_HOURS)
+        weight = float(action.get("weight", 0.0)) * decay
+        for feature in action.get("features", []):
+            session_features[feature] = max(-20.0, min(20.0, session_features.get(feature, 0.0) + weight))
+        category = action.get("category")
+        if category and weight:
+            session_category_weights[category] = session_category_weights.get(category, 0.0) + weight
+        if weight > 0 and action.get("price") is not None:
+            price_sum += weight * float(action["price"])
+            price_weight += weight
+
+    profile.feature_weights = feature_weights
+    profile.category_weights = category_weights
+    profile.price_stats = price_stats
+    profile.model_version = PROFILE_MODEL_VERSION
+    profile.updated_at = now
+    session.profile_state = {
+        "model_version": PROFILE_MODEL_VERSION,
+        "actions": actions,
+        "feature_weights": session_features,
+        "category_weights": session_category_weights,
+        "price_mean": price_sum / price_weight if price_weight else None,
+        "price_weight": price_weight,
+        "updated_at": now.isoformat(),
+    }
 
 
 def recommend(
@@ -112,17 +256,15 @@ def recommend(
         query = query.where(OfferRow.attributes["size"].as_string().ilike(preferred_size))
     candidates = list(db.scalars(query).all())
 
-    past_events = list(
+    current_events = list(
         db.scalars(
             select(InteractionEvent)
-            .join(ShoppingSession, InteractionEvent.session_id == ShoppingSession.id)
-            .where(ShoppingSession.anonymous_id == session.anonymous_id)
+            .where(InteractionEvent.session_id == session.id)
             .order_by(InteractionEvent.created_at.desc())
             .limit(250)
         ).all()
     )
-    current_events = [event for event in past_events if event.session_id == session.id]
-    undone_event_ids = {e.payload.get("undo_of") for e in past_events if e.event_type == "undo"}
+    undone_event_ids = {e.payload.get("undo_of") for e in current_events if e.event_type == "undo"}
     hidden = {
         e.offer_id for e in current_events
         if e.event_type == "swipe_left" and e.offer_id and e.event_id not in undone_event_ids
@@ -130,25 +272,10 @@ def recommend(
     in_cart = set(db.scalars(select(CartLine.offer_id).where(CartLine.anonymous_id == session.anonymous_id)).all())
     candidates = [item for item in candidates if item.id not in hidden and item.id not in in_cart]
 
-    preferences: dict[str, float] = {}
-    price_samples: list[float] = []
-    for event in past_events:
-        if event.event_id in undone_event_ids:
-            continue
-        if not event.offer_id or event.event_type not in {
-            "purchase", "swipe_right", "add_to_cart", "swipe_left", "cancelled", "returned"
-        }:
-            continue
-        item = db.get(OfferRow, event.offer_id)
-        if item is None:
-            continue
-        weight = _positive_weight(event.event_type) if event.event_type != "swipe_left" else -1.0
-        if item.brand:
-            preferences[f"brand:{item.brand.casefold()}"] = preferences.get(f"brand:{item.brand.casefold()}", 0) + weight
-        for key, value in (item.attributes or {}).items():
-            preferences[f"{key}:{value.casefold()}"] = preferences.get(f"{key}:{value.casefold()}", 0) + weight
-        if weight > 0:
-            price_samples.append(float(item.price_amount))
+    profile = db.get(UserPreferenceState, session.anonymous_id)
+    preferences = dict(profile.feature_weights or {}) if profile else {}
+    session_profile = dict(session.profile_state or {})
+    session_preferences = dict(session_profile.get("feature_weights", {}))
 
     # Cross-user category response is a weak, smoothed warm-start; purchases alone
     # determine the headline probability. Swipe/cart are rank diagnostics/signals.
@@ -161,16 +288,27 @@ def recommend(
     ).count()
     purchase_count = max(purchase_count - reversed_purchases, 0)
     base_probability = (purchase_count + 0.5) / (impression_count + 20.0)
+    category_affinity = float((profile.category_weights or {}).get(category, 0.0)) if profile else 0.0
+    base_probability *= exp(max(-0.5, min(0.5, category_affinity * 0.025)))
 
     preferred_brands = [b.casefold() for b in (preferred_brands or [])]
     scored_with_rank: list[tuple[OfferRow, float, float]] = []
-    mean_price = sum(price_samples) / len(price_samples) if price_samples else None
+    long_term_price = (profile.price_stats or {}).get(category, {}) if profile else {}
+    long_term_weight = float(long_term_price.get("weight", 0.0))
+    long_term_mean = (
+        float(long_term_price["weighted_sum"]) / long_term_weight
+        if long_term_weight > 0 else None
+    )
+    session_mean = session_profile.get("price_mean")
+    if long_term_mean is not None and session_mean is not None:
+        session_weight = min(float(session_profile.get("price_weight", 0.0)), 6.0)
+        mean_price = (long_term_mean * long_term_weight + float(session_mean) * session_weight) / (long_term_weight + session_weight)
+    else:
+        mean_price = long_term_mean if long_term_mean is not None else session_mean
     for item in candidates:
         content = 0.0
-        if item.brand:
-            content += preferences.get(f"brand:{item.brand.casefold()}", 0.0)
-        for key, value in (item.attributes or {}).items():
-            content += preferences.get(f"{key}:{value.casefold()}", 0.0)
+        for feature in _item_features(item):
+            content += preferences.get(feature, 0.0) + 0.7 * session_preferences.get(feature, 0.0)
         rank_score = content * 0.15
         if mean_price:
             relative = abs(float(item.price_amount) - mean_price) / max(mean_price, 1)
@@ -224,8 +362,6 @@ def add_cart(db: Session, anonymous_id: str, offer: OfferRow) -> CartLine:
     if line is None:
         line = CartLine(anonymous_id=anonymous_id, offer_id=offer.id, price_snapshot=offer.price_amount, currency=offer.currency)
         db.add(line)
-    db.commit()
-    db.refresh(line)
     return line
 
 

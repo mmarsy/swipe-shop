@@ -119,7 +119,7 @@ Cart, payment, and order writes are not analytics events: their source-of-truth 
 - Keep current product/variant/offer data in normalized source tables and expose a compact recommendation read model containing fields needed to draw a card.
 - Precompute stable product features and item embeddings offline. Recompute when the product/attribute source version changes, not for each request.
 - Keep long-term user preference state as a compact aggregate (vector/feature summary, update timestamp, model version). Update it incrementally from durable events or periodic jobs.
-- Keep only the last bounded number of session actions in the low-latency session store. Persist the full event stream separately.
+- Keep only the last bounded number of session actions in the low-latency session store. Persist the full event stream separately. The current MVP stores 50 action summaries in session JSON and incrementally updates long-term profile aggregates when profile-relevant events are accepted.
 - Keep volatile offer/inventory data separate from static product descriptions/images so static item caches do not churn on every stock update.
 - Return image URLs and appropriately sized thumbnails; do not send image binaries through the recommendation API.
 

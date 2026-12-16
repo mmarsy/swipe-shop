@@ -5,9 +5,9 @@ import json
 import sys
 from pathlib import Path
 
-from .errors import ScrapeError
+from .errors import MarketplaceNotConfigured, ScrapeError
 from .db import SessionLocal, initialize_database
-from .marketplaces import EbayScraper
+from .providers import offer_sources
 from .service import store_offers
 
 
@@ -18,13 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int, default=100, help="Maximum offers per marketplace (1-500; default: 100)")
     parser.add_argument("--unbounded", action="store_true", help="Ignore --limit; save pages until fetching fails or pages stop yielding new offers")
     parser.add_argument("--json", dest="json_path", help="Also write normalized JSON to this path (or - for stdout)")
+    parser.add_argument("--source", choices=("all", "vinted", "ebay"), default="all", help="Marketplace source to import (default: all)")
     return parser
-
-
-def _sources(query: str, url: str | None, limit: int | None):
-    if url and not EbayScraper.supports_url(url):
-        raise ValueError("URL must be an https search URL on a supported eBay marketplace")
-    yield "ebay", EbayScraper().iter_pages(query, search_url=url, limit=limit)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
 
     limit = None if args.unbounded else args.limit
     try:
-        sources = list(_sources(args.query, args.url, limit))
+        sources = offer_sources(args.query, args.url, args.source, limit)
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
@@ -51,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     active = list(sources)
     collected = []
     totals: dict[str, int] = {name: 0 for name, _ in sources}
+    skipped = False
+    failed = False
     progress_stream = sys.stderr if args.json_path == "-" else sys.stdout
     try:
         while active:
@@ -60,8 +57,13 @@ def main(argv: list[str] | None = None) -> int:
                     offers = next(pages)
                 except StopIteration:
                     continue
+                except MarketplaceNotConfigured as exc:
+                    print(str(exc), file=sys.stderr)
+                    skipped = True
+                    continue
                 except (ValueError, ScrapeError) as exc:
                     print(f"{name}: stopped: {exc}", file=sys.stderr)
+                    failed = True
                     continue
 
                 stored = store_offers(db, offers, args.query)
@@ -84,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Wrote {len(collected)} offers to {path}")
 
     if not total:
+        if skipped and not failed:
+            print("No offers imported because no configured marketplace was available.", file=progress_stream)
+            return 0
         print("Error: no offers were stored", file=sys.stderr)
         return 2
     summary_stream = sys.stderr if args.json_path == "-" else sys.stdout

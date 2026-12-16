@@ -9,7 +9,7 @@ import httpx
 from dotenv import load_dotenv
 
 from .models import Offer
-from .errors import ScrapeError
+from .errors import MarketplaceNotConfigured, ScrapeError
 
 load_dotenv()
 
@@ -48,7 +48,7 @@ class EbayScraper:
         client_id = os.getenv("EBAY_CLIENT_ID")
         client_secret = os.getenv("EBAY_CLIENT_SECRET")
         if not client_id or not client_secret:
-            raise ValueError("eBay search requires EBAY_CLIENT_ID and EBAY_CLIENT_SECRET from an eBay developer app")
+            raise MarketplaceNotConfigured("eBay skipped because EBAY_CLIENT_ID or EBAY_CLIENT_SECRET is not set")
 
         seen: set[str] = set()
         yielded = 0

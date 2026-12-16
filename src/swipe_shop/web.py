@@ -56,12 +56,13 @@ catalog_tab, shop_tab, cart_tab, metrics_tab = st.tabs(["Import & catalogue", "S
 with catalog_tab:
     st.subheader("Import marketplace offers")
     with st.form("import_catalog"):
+        source = st.selectbox("Marketplace", ["all", "vinted", "ebay"], format_func={"all": "All configured sources", "vinted": "Vinted", "ebay": "eBay"}.get)
         query = st.text_input("Search words", placeholder="e.g. kurtka adidas")
-        catalog_url = st.text_input("Or eBay search URL", placeholder="https://www.ebay.pl/sch/...")
+        catalog_url = st.text_input("Optional marketplace URL", placeholder="Vinted catalogue URL or eBay search URL")
         limit = st.slider("Offers to fetch", 1, 100, 30)
         import_clicked = st.form_submit_button("Scrape and import")
     if import_clicked and health:
-        result = api("POST", "/catalog/import", json={"query": query, "search_url": catalog_url or None, "limit": limit})
+        result = api("POST", "/catalog/import", json={"query": query, "search_url": catalog_url or None, "source": source, "limit": limit})
         if result:
             st.success(f"Imported {result['imported']} offers. Repeated imports refresh current data and retain price snapshots.")
             categories_payload = result.get("categories", [])

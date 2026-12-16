@@ -24,10 +24,11 @@ from .db import (
     OfferSnapshot,
     SessionLocal,
     ShoppingSession,
+    UserPreferenceState,
     get_db,
     initialize_database,
 )
-from .service import add_cart, handoff, import_offers, new_session, recommend
+from .service import MODEL_VERSION, add_cart, handoff, import_offers, new_session, recommend, update_profile_state
 
 
 @asynccontextmanager
@@ -55,6 +56,7 @@ class ImportRequest(BaseModel):
     query: str = ""
     search_url: str | None = None
     limit: int = Field(default=30, ge=1, le=100)
+    source: Literal["all", "vinted", "ebay"] = "all"
 
 
 class SessionRequest(BaseModel):
@@ -120,7 +122,7 @@ def health(db: Session = Depends(get_db)):
 @app.post("/catalog/import")
 def catalog_import(request: ImportRequest, db: Session = Depends(get_db)):
     try:
-        count = import_offers(db, request.query, request.search_url, request.limit)
+        count = import_offers(db, request.query, request.search_url, request.limit, request.source)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"imported": count, "categories": _categories(db)}
@@ -165,6 +167,36 @@ def offer_price_history(offer_id: str, db: Session = Depends(get_db)):
 def create_session(request: SessionRequest, db: Session = Depends(get_db)):
     session = new_session(db, request.anonymous_id, request.category)
     return {"id": session.id, "anonymous_id": session.anonymous_id, "category": session.category}
+
+
+@app.get("/profile/{anonymous_id}")
+def get_profile(anonymous_id: str, db: Session = Depends(get_db)):
+    profile = db.get(UserPreferenceState, anonymous_id)
+    if profile is None:
+        return {
+            "anonymous_id": anonymous_id,
+            "model_version": "profile-v1",
+            "updated_at": None,
+            "category_affinities": {},
+            "top_preferences": [],
+            "price_bands": {},
+        }
+    ranked_features = sorted(
+        profile.feature_weights.items(), key=lambda row: abs(float(row[1])), reverse=True
+    )[:30]
+    price_bands = {}
+    for category, stats in (profile.price_stats or {}).items():
+        weight = float(stats.get("weight", 0.0))
+        if weight > 0:
+            price_bands[category] = round(float(stats["weighted_sum"]) / weight, 2)
+    return {
+        "anonymous_id": anonymous_id,
+        "model_version": profile.model_version,
+        "updated_at": utc_iso(profile.updated_at),
+        "category_affinities": profile.category_weights or {},
+        "top_preferences": [{"feature": key, "weight": round(float(value), 3)} for key, value in ranked_features],
+        "price_bands": price_bands,
+    }
 
 
 @app.post("/feed")
@@ -241,6 +273,8 @@ def create_event(request: ActionRequest, db: Session = Depends(get_db)):
         ).first()
         if not handoff_exists:
             raise HTTPException(status_code=409, detail="A purchase report requires a prior marketplace handoff for this listing")
+    if request.event_type == "undo" and not request.undo_of:
+        raise HTTPException(status_code=422, detail="Undo requires the event_id of the action to reverse")
 
     event = InteractionEvent(
         event_id=request.event_id,
@@ -259,18 +293,22 @@ def create_event(request: ActionRequest, db: Session = Depends(get_db)):
         add_cart(db, session.anonymous_id, item)
     elif request.event_type == "remove_from_cart" and offer_id:
         db.query(CartLine).filter_by(anonymous_id=session.anonymous_id, offer_id=offer_id).delete()
-        db.commit()
     elif request.event_type == "undo" and request.undo_of:
         previous = db.get(InteractionEvent, request.undo_of)
         if previous is None or previous.session_id != session.id or previous.event_type == "undo":
             raise HTTPException(status_code=409, detail="Undo target not found in this session")
+        already_undone = db.query(InteractionEvent.event_id).filter(
+            InteractionEvent.event_type == "undo",
+            InteractionEvent.payload["undo_of"].as_string() == previous.event_id,
+        ).first()
+        if already_undone:
+            raise HTTPException(status_code=409, detail="Action has already been undone")
         event.offer_id = previous.offer_id
         event.payload["undo_of_offer"] = previous.offer_id
         if previous.event_type in {"swipe_right", "add_to_cart"} and previous.offer_id:
             db.query(CartLine).filter_by(anonymous_id=session.anonymous_id, offer_id=previous.offer_id).delete()
-        db.commit()
-    else:
-        db.commit()
+    update_profile_state(db, session, event)
+    db.commit()
     return {"event_id": event.event_id, "duplicate": False, "event_type": event.event_type}
 
 
@@ -302,10 +340,12 @@ def remove_cart_line(anonymous_id: str, offer_id: str, session_id: str, db: Sess
         raise HTTPException(status_code=404, detail="Shopping session not found")
     count = db.query(CartLine).filter_by(anonymous_id=anonymous_id, offer_id=offer_id).delete()
     if count:
-        db.add(InteractionEvent(
+        event = InteractionEvent(
             event_id=str(uuid4()), session_id=session.id, anonymous_id=anonymous_id,
             offer_id=offer_id, event_type="remove_from_cart", payload={},
-        ))
+        )
+        db.add(event)
+        update_profile_state(db, session, event)
     db.commit()
     if not count:
         raise HTTPException(status_code=404, detail="Cart item not found")
@@ -324,10 +364,12 @@ def checkout_handoff(anonymous_id: str, request: CheckoutRequest, db: Session = 
             detail += "; refresh the catalogue before trying again"
         raise HTTPException(status_code=409, detail=detail)
     for row in records:
-        db.add(InteractionEvent(
+        event = InteractionEvent(
             event_id=str(uuid4()), session_id=session.id, anonymous_id=anonymous_id,
             offer_id=row.offer_id, event_type="checkout_start", payload={"handoff_id": row.id},
-        ))
+        )
+        db.add(event)
+        update_profile_state(db, session, event)
     db.commit()
     return {
         "mode": "external_marketplace_handoff",
@@ -346,7 +388,7 @@ def metrics_summary(db: Session = Depends(get_db)):
         "purchases_reported": db.query(InteractionEvent).filter_by(event_type="purchase").count(),
         "external_handoffs": db.query(CheckoutHandoff).count(),
         "category_coverage": _categories(db),
-        "model_version": "content-session-v1",
+        "model_version": MODEL_VERSION,
     }
 
 

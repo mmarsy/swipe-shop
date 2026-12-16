@@ -55,8 +55,20 @@ class ShoppingSession(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     anonymous_id: Mapped[str] = mapped_column(String(100), index=True)
     category: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    profile_state: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class UserPreferenceState(Base):
+    __tablename__ = "user_preference_state"
+
+    anonymous_id: Mapped[str] = mapped_column(String(100), primary_key=True)
+    feature_weights: Mapped[dict[str, float]] = mapped_column(JSON, default=dict)
+    category_weights: Mapped[dict[str, float]] = mapped_column(JSON, default=dict)
+    price_stats: Mapped[dict[str, dict[str, float]]] = mapped_column(JSON, default=dict)
+    model_version: Mapped[str] = mapped_column(String(40), default="profile-v1")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class FeedSlate(Base):
@@ -65,7 +77,7 @@ class FeedSlate(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     session_id: Mapped[str] = mapped_column(ForeignKey("shopping_sessions.id"), index=True)
     category: Mapped[str] = mapped_column(String(200), index=True)
-    model_version: Mapped[str] = mapped_column(String(80), default="content-session-v1")
+    model_version: Mapped[str] = mapped_column(String(80), default="profile-session-v2")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -133,6 +145,9 @@ def initialize_database() -> None:
         columns = {column["name"] for column in inspect(connection).get_columns("offers")}
         if "source" not in columns:
             connection.execute(text("ALTER TABLE offers ADD COLUMN source VARCHAR(32) NOT NULL DEFAULT 'unknown'"))
+        session_columns = {column["name"] for column in inspect(connection).get_columns("shopping_sessions")}
+        if "profile_state" not in session_columns:
+            connection.execute(text("ALTER TABLE shopping_sessions ADD COLUMN profile_state JSON NOT NULL DEFAULT '{}'"))
 
 
 def get_db():

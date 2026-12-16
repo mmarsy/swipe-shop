@@ -117,7 +117,8 @@
         <details class="import">
           <summary>Import or refresh marketplace listings</summary>
           <label for="search">Search words</label><input id="search" type="text" placeholder="e.g. kurtka adidas">
-          <label for="catalog-url">Or eBay search URL</label><input id="catalog-url" type="url" placeholder="https://www.ebay.pl/sch/…">
+          <label for="source">Marketplace</label><select id="source"><option value="all">All configured sources</option><option value="vinted">Vinted</option><option value="ebay">eBay</option></select>
+          <label for="catalog-url">Optional marketplace URL</label><input id="catalog-url" type="url" placeholder="Vinted catalogue or eBay search URL">
           <label for="import-limit">Maximum listings</label><input id="import-limit" type="number" min="1" max="100" value="30">
           <div class="form-actions"><button id="import" type="button" class="quiet-button">Scrape and import</button></div>
           <p class="pref-note">Fetches successive public catalogue pages up to the requested maximum. Imported data is a snapshot.</p>
@@ -342,7 +343,7 @@
       async function importCatalog() {
         const button = $("#import"); button.disabled = true; message("Fetching public catalogue pages…");
         try {
-          const result = await api("/catalog/import", { method: "POST", body: JSON.stringify({ query: $("#search").value, search_url: $("#catalog-url").value || null, limit: Number($("#import-limit").value || 30) }) });
+          const result = await api("/catalog/import", { method: "POST", body: JSON.stringify({ query: $("#search").value, search_url: $("#catalog-url").value || null, source: $("#source").value, limit: Number($("#import-limit").value || 30) }) });
           await loadCategories(); message(`Imported ${result.imported} listings. Choose a category to start.`, "success");
           state.sessionId = null; localStorage.removeItem("swipe-shop-session"); state.feed = null; state.cards = []; buildEmpty("Listings imported", "Choose a category and press Start shopping.");
         } catch (error) { message(error.message, "error"); }
