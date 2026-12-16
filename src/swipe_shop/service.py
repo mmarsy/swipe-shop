@@ -19,14 +19,19 @@ from .db import (
     ShoppingSession,
 )
 from .models import Offer
-from .scraper import VintedScraper
+from .errors import ScrapeError
+from .marketplaces import EbayScraper
 
 MODEL_VERSION = "content-session-v1"
 FRESHNESS_HOURS = 24
 
 
-def import_offers(db: Session, query: str = "", category_url: str | None = None, limit: int = 30) -> int:
-    offers = VintedScraper().scrape(query, category_url=category_url, limit=limit)
+def import_offers(db: Session, query: str = "", search_url: str | None = None, limit: int = 30) -> int:
+    offers: list[Offer] = []
+    for page in EbayScraper().iter_pages(query, search_url=search_url, limit=limit):
+        offers.extend(page)
+    if not offers:
+        raise ScrapeError("No marketplace offers were returned")
     return store_offers(db, offers, query)
 
 

@@ -6,9 +6,12 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, urlparse
 
 import httpx
+from dotenv import load_dotenv
 
 from .models import Offer
-from .scraper import ScrapeError
+from .errors import ScrapeError
+
+load_dotenv()
 
 _EBAY_MARKETPLACES = {
     "www.ebay.pl": "EBAY_PL",

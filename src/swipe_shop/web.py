@@ -54,14 +54,14 @@ categories = [row["name"] for row in (categories_payload or [])]
 catalog_tab, shop_tab, cart_tab, metrics_tab = st.tabs(["Import & catalogue", "Swipe feed", "Cart & checkout", "Diagnostics"])
 
 with catalog_tab:
-    st.subheader("Import public Vinted offers")
+    st.subheader("Import marketplace offers")
     with st.form("import_catalog"):
         query = st.text_input("Search words", placeholder="e.g. kurtka adidas")
-        catalog_url = st.text_input("Or public catalogue URL", placeholder="https://www.vinted.pl/catalog/1908-striukes")
+        catalog_url = st.text_input("Or eBay search URL", placeholder="https://www.ebay.pl/sch/...")
         limit = st.slider("Offers to fetch", 1, 100, 30)
         import_clicked = st.form_submit_button("Scrape and import")
     if import_clicked and health:
-        result = api("POST", "/catalog/import", json={"query": query, "category_url": catalog_url or None, "limit": limit})
+        result = api("POST", "/catalog/import", json={"query": query, "search_url": catalog_url or None, "limit": limit})
         if result:
             st.success(f"Imported {result['imported']} offers. Repeated imports refresh current data and retain price snapshots.")
             categories_payload = result.get("categories", [])
@@ -76,7 +76,7 @@ with catalog_tab:
                 use_container_width=True,
                 hide_index=True,
             )
-            st.download_button("Download catalogue JSON", data=json.dumps(offers, ensure_ascii=False, indent=2), file_name="vinted-catalogue.json", mime="application/json")
+            st.download_button("Download catalogue JSON", data=json.dumps(offers, ensure_ascii=False, indent=2), file_name="swipe-shop-catalogue.json", mime="application/json")
     elif health:
         st.info("Import a search or category to seed the catalogue.")
 

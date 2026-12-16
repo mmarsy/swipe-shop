@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
@@ -13,7 +12,7 @@ class Offer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    source: Literal["vinted", "ebay"] = "vinted"
+    source: str = "unknown"
     title: str = Field(min_length=1)
     description: str | None = None
     brand: str | None = None

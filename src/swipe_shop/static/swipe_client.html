@@ -115,9 +115,9 @@
         <p class="pref-note">Price and size are filters. Brand choices gently influence card order.</p>
         <div class="session-row"><button id="start" class="primary-button" type="button">Start shopping</button></div>
         <details class="import">
-          <summary>Import or refresh Vinted listings</summary>
+          <summary>Import or refresh marketplace listings</summary>
           <label for="search">Search words</label><input id="search" type="text" placeholder="e.g. kurtka adidas">
-          <label for="catalog-url">Or public catalogue URL</label><input id="catalog-url" type="url" placeholder="https://www.vinted.pl/catalog/…">
+          <label for="catalog-url">Or eBay search URL</label><input id="catalog-url" type="url" placeholder="https://www.ebay.pl/sch/…">
           <label for="import-limit">Maximum listings</label><input id="import-limit" type="number" min="1" max="100" value="30">
           <div class="form-actions"><button id="import" type="button" class="quiet-button">Scrape and import</button></div>
           <p class="pref-note">Fetches successive public catalogue pages up to the requested maximum. Imported data is a snapshot.</p>
@@ -175,7 +175,7 @@
         if (!data.length) {
           const option = document.createElement("option"); option.value = ""; option.textContent = "Import listings first"; categorySelect.append(option);
           $("#feed-heading").textContent = "Add listings to start browsing";
-          buildEmpty("Your catalogue is empty", "Use “Import or refresh Vinted listings” on the left to load a public category or search.");
+          buildEmpty("Your catalogue is empty", "Use “Import or refresh marketplace listings” on the left to load a search.");
         }
       }
       async function updateCartCount() {
@@ -342,7 +342,7 @@
       async function importCatalog() {
         const button = $("#import"); button.disabled = true; message("Fetching public catalogue pages…");
         try {
-          const result = await api("/catalog/import", { method: "POST", body: JSON.stringify({ query: $("#search").value, category_url: $("#catalog-url").value || null, limit: Number($("#import-limit").value || 30) }) });
+          const result = await api("/catalog/import", { method: "POST", body: JSON.stringify({ query: $("#search").value, search_url: $("#catalog-url").value || null, limit: Number($("#import-limit").value || 30) }) });
           await loadCategories(); message(`Imported ${result.imported} listings. Choose a category to start.`, "success");
           state.sessionId = null; localStorage.removeItem("swipe-shop-session"); state.feed = null; state.cards = []; buildEmpty("Listings imported", "Choose a category and press Start shopping.");
         } catch (error) { message(error.message, "error"); }

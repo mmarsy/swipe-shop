@@ -7,6 +7,10 @@ from typing import Any
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, Numeric, String, UniqueConstraint, create_engine, func, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from dotenv import load_dotenv
+
+
+load_dotenv()
 
 
 class Base(DeclarativeBase):
@@ -17,7 +21,7 @@ class OfferRow(Base):
     __tablename__ = "offers"
 
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
-    source: Mapped[str] = mapped_column(String(32), default="vinted")
+    source: Mapped[str] = mapped_column(String(32), default="unknown")
     title: Mapped[str] = mapped_column(String(500))
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     brand: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -116,7 +120,7 @@ class CheckoutHandoff(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./vinted_catalogue.sqlite3")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./swipe_shop.sqlite3")
 _engine_args = {"connect_args": {"check_same_thread": False}} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, pool_pre_ping=True, **_engine_args)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -128,7 +132,7 @@ def initialize_database() -> None:
     with engine.begin() as connection:
         columns = {column["name"] for column in inspect(connection).get_columns("offers")}
         if "source" not in columns:
-            connection.execute(text("ALTER TABLE offers ADD COLUMN source VARCHAR(32) NOT NULL DEFAULT 'vinted'"))
+            connection.execute(text("ALTER TABLE offers ADD COLUMN source VARCHAR(32) NOT NULL DEFAULT 'unknown'"))
 
 
 def get_db():

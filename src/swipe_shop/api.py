@@ -53,7 +53,7 @@ def utc_iso(value: datetime) -> str:
 
 class ImportRequest(BaseModel):
     query: str = ""
-    category_url: str | None = None
+    search_url: str | None = None
     limit: int = Field(default=30, ge=1, le=100)
 
 
@@ -120,7 +120,7 @@ def health(db: Session = Depends(get_db)):
 @app.post("/catalog/import")
 def catalog_import(request: ImportRequest, db: Session = Depends(get_db)):
     try:
-        count = import_offers(db, request.query, request.category_url, request.limit)
+        count = import_offers(db, request.query, request.search_url, request.limit)
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     return {"imported": count, "categories": _categories(db)}
@@ -352,7 +352,7 @@ def metrics_summary(db: Session = Depends(get_db)):
 
 def main() -> None:
     initialize_database()
-    uvicorn.run("vinted_scraper.api:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run("swipe_shop.api:app", host="127.0.0.1", port=8000, reload=False)
 
 
 if __name__ == "__main__":

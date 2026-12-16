@@ -9,9 +9,9 @@ description = "Shop with swiping!"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "beautifulsoup4>=4.12,<5",
     "fastapi>=0.115,<1",
     "httpx>=0.27,<1",
+    "python-dotenv>=1.0,<2",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.7,<3",
     "sqlalchemy>=2.0,<3",
@@ -20,13 +20,16 @@ dependencies = [
 ]
 
 [project.scripts]
-vinted-scrape = "vinted_scraper.cli:main"
-scrape = "vinted_scraper.scrape_cli:main"
-swipe-shop-api = "vinted_scraper.api:main"
+swipe-shop-import = "swipe_shop.scrape_cli:main"
+swipe-shop-api = "swipe_shop.api:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
-include = ["vinted_scraper*"]
+where = ["src"]
+include = ["swipe_shop*"]
 
 [tool.setuptools.package-data]
-vinted_scraper = ["static/*.html"]
+swipe_shop = ["static/*.html"]
 

@@ -4,11 +4,10 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from urllib.parse import urlparse
 
+from .errors import ScrapeError
 from .db import SessionLocal, initialize_database
 from .marketplaces import EbayScraper
-from .scraper import ScrapeError, VintedScraper
 from .service import store_offers
 
 
@@ -19,35 +18,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--limit", type=int, default=100, help="Maximum offers per marketplace (1-500; default: 100)")
     parser.add_argument("--unbounded", action="store_true", help="Ignore --limit; save pages until fetching fails or pages stop yielding new offers")
     parser.add_argument("--json", dest="json_path", help="Also write normalized JSON to this path (or - for stdout)")
-    parser.add_argument("--source", choices=("all", "vinted", "ebay", "allegro"), default="all", help="Marketplace to search (default: all supported sources)")
     return parser
 
 
-def _sources(query: str, url: str | None, selected: str, limit: int | None):
-    if selected == "allegro":
-        raise ValueError("Allegro is not available as a public scraper: its public offer-search API is unavailable and its rules restrict offer-data extraction")
-    if url:
-        parsed = urlparse(url)
-        host = (parsed.hostname or "").lower()
-        if host == "www.vinted.pl":
-            if selected not in {"all", "vinted"}:
-                raise ValueError("The supplied URL is a Vinted URL; use --source vinted")
-            selected = "vinted"
-        elif EbayScraper.supports_url(url):
-            if selected not in {"all", "ebay"}:
-                raise ValueError("The supplied URL is an eBay URL; use --source ebay")
-            selected = "ebay"
-        elif host.endswith("allegro.pl") or host == "allegro.pl":
-            raise ValueError("Allegro is not available as a public scraper: its public offer-search API is unavailable and its rules restrict offer-data extraction")
-        else:
-            raise ValueError("URL host is not a supported Vinted or eBay marketplace")
-
-    names = ("vinted", "ebay") if selected == "all" else (selected,)
-    for name in names:
-        if name == "vinted":
-            yield name, VintedScraper().iter_pages(query, category_url=url, limit=limit)
-        else:
-            yield name, EbayScraper().iter_pages(query, search_url=url, limit=limit)
+def _sources(query: str, url: str | None, limit: int | None):
+    if url and not EbayScraper.supports_url(url):
+        raise ValueError("URL must be an https search URL on a supported eBay marketplace")
+    yield "ebay", EbayScraper().iter_pages(query, search_url=url, limit=limit)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
 
     limit = None if args.unbounded else args.limit
     try:
-        sources = list(_sources(args.query, args.url, args.source, limit))
+        sources = list(_sources(args.query, args.url, limit))
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
