@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>SwipeShop</title>
+  <style>
+    :root { color-scheme: light; --ink:#17231f; --muted:#66736d; --paper:#f6f5f0; --card:#fff; --line:#dce2dc; --green:#13795b; --red:#b54444; --shadow:0 20px 60px #25372d1c; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:radial-gradient(circle at 50% 2%,#fff 0,#f6f5f0 45rem); color:var(--ink); min-height:100vh; }
+    button,input,select { font:inherit; }
+    button { cursor:pointer; }
+    .shell { max-width:1100px; margin:auto; padding:24px clamp(16px,4vw,48px) 48px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-bottom:30px; }
+    .brand { display:flex; align-items:center; gap:12px; font-size:1.2rem; font-weight:800; letter-spacing:-.04em; }
+    .brand-mark { width:42px;height:42px;display:grid;place-items:center;background:#d9eee3;border-radius:15px;font-size:22px; }
+    .subtle { color:var(--muted); font-size:.9rem; }
+    .quiet-button,.primary-button,.action-button { border:0;border-radius:14px;padding:12px 18px;font-weight:700;transition:transform .15s,filter .15s; }
+    button:hover { filter:brightness(.97); } button:active { transform:scale(.98); }
+    .quiet-button { background:#e9eee9;color:var(--ink); }
+    .primary-button { background:var(--green);color:white; }
+    .counter { display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:6px;padding:0 5px;background:white;color:var(--green);border-radius:999px;font-size:.78rem; }
+    .layout { display:grid;grid-template-columns:minmax(260px,310px) minmax(0,1fr);gap:clamp(22px,5vw,64px);align-items:start; }
+    aside,.panel { background:#ffffffc9;border:1px solid var(--line);border-radius:22px;padding:20px;box-shadow:0 8px 26px #25372d0a; }
+    aside { position:sticky;top:18px; }
+    h1,h2,h3,p { margin-top:0; }
+    h1 { font-size:clamp(1.65rem,3vw,2.4rem);line-height:1.08;letter-spacing:-.05em;margin-bottom:10px; }
+    h2 { font-size:1.08rem;letter-spacing:-.02em;margin-bottom:14px; }
+    label { display:block;font-size:.84rem;font-weight:700;margin:14px 0 6px; }
+    input,select { width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;background:white;color:var(--ink); }
+    .pref-note { color:var(--muted);font-size:.77rem;line-height:1.45;margin:8px 0 0; }
+    .session-row { display:flex;gap:8px;margin-top:18px; }
+    .session-row button { flex:1; }
+    .main { min-width:0; }
+    .intro { margin-bottom:20px; }
+    .stage { position:relative;max-width:570px;margin:auto; }
+    .card { position:relative;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);min-height:510px;overflow:hidden;background:var(--card);border:1px solid #e8ebe6;border-radius:26px;box-shadow:var(--shadow);touch-action:pan-y;user-select:none;will-change:transform; }
+    .card-image { min-height:510px;background:#edf0eb;display:grid;place-items:center;overflow:hidden; }
+    .card-image img { width:100%;height:100%;min-height:510px;object-fit:cover; }
+    .card-copy { padding:clamp(20px,4vw,34px);display:flex;flex-direction:column;justify-content:center; }
+    .eyebrow { text-transform:uppercase;letter-spacing:.11em;color:var(--muted);font-size:.7rem;font-weight:800; }
+    .card h2 { font-size:clamp(1.35rem,2.3vw,2rem);line-height:1.1;letter-spacing:-.045em;margin:10px 0 16px; }
+    .price { font-weight:800;font-size:1.45rem;letter-spacing:-.03em; }
+    .buyer-total { font-size:.82rem;color:var(--muted);margin-top:4px; }
+    .attributes { color:#43514a;font-size:.9rem;line-height:1.6;margin:18px 0; }
+    .availability { background:#fbf2da;color:#685116;border-radius:11px;padding:10px 11px;font-size:.78rem;line-height:1.4;margin:0 0 14px; }
+    .probability { color:var(--muted);font-size:.78rem; }
+    .card-link { margin-top:14px;color:var(--green);font-weight:750;text-decoration:none; }
+    .swipe-label { position:absolute;z-index:2;top:26px;padding:9px 13px;border:3px solid;border-radius:9px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;opacity:0;pointer-events:none; }
+    .swipe-label.pass { left:24px;color:var(--red);border-color:var(--red);transform:rotate(-12deg); }
+    .swipe-label.like { right:24px;color:var(--green);border-color:var(--green);transform:rotate(12deg); }
+    .actions { display:flex;justify-content:center;gap:18px;margin:22px auto 0; }
+    .action-button { min-width:150px;padding:15px 22px;border-radius:999px;box-shadow:0 8px 20px #25372d14; }
+    .action-button.pass { background:#fff;color:var(--red);border:1px solid #edd7d5; }
+    .action-button.like { background:var(--green);color:white; }
+    .action-button:disabled { opacity:.5;cursor:wait; }
+    .status { max-width:570px;margin:12px auto;color:var(--muted);font-size:.9rem;min-height:1.3em; }
+    .status.error { color:#a32e2e; }
+    .status.success { color:#08724c; }
+    .tips { display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin:15px 0;color:var(--muted);font-size:.78rem; }
+    .tip { padding:7px 10px;background:#ffffffa8;border:1px solid var(--line);border-radius:99px; }
+    .empty { border:1px dashed #cbd4cc;border-radius:22px;padding:48px 24px;text-align:center;background:#ffffff9c; }
+    .empty p { color:var(--muted); }
+    details.import { margin-top:24px; }
+    details.import summary { cursor:pointer;font-weight:750; }
+    .form-actions { margin-top:12px; }
+    dialog { border:1px solid var(--line);border-radius:22px;padding:0;width:min(680px,calc(100vw - 24px));max-height:85vh;box-shadow:0 24px 90px #0e201c40; }
+    dialog::backdrop { background:#14231d77;backdrop-filter:blur(3px); }
+    .dialog-head { display:flex;justify-content:space-between;align-items:center;padding:20px 22px;border-bottom:1px solid var(--line); }
+    .dialog-head h2 { margin:0; }
+    .dialog-body { padding:20px 22px;max-height:60vh;overflow:auto; }
+    .cart-row { display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line); }
+    .cart-row img { width:64px;height:76px;object-fit:cover;border-radius:9px;background:#edf0eb; }
+    .cart-row a { color:var(--green);font-weight:700;text-decoration:none; }
+    .cart-row button { border:0;background:transparent;color:var(--red);font-weight:700; }
+    .cart-summary { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px; }
+    .handoff-links a { display:block;color:var(--green);margin:10px 0;overflow-wrap:anywhere; }
+    .footer-note { color:var(--muted);font-size:.76rem;line-height:1.5;margin:36px 0 0;text-align:center; }
+    @media (max-width:760px) {
+      .shell { padding-top:14px; }
+      header { margin-bottom:20px; }
+      .layout { grid-template-columns:1fr;gap:18px; }
+      aside { position:static; }
+      .preferences-grid { display:grid;grid-template-columns:1fr 1fr;gap:0 12px; }
+      .preferences-grid .wide { grid-column:1/-1; }
+      .card { grid-template-columns:1fr;min-height:unset; }
+      .card-image { min-height:0;height:min(46vh,390px); }
+      .card-image img { min-height:0;height:100%; }
+      .card-copy { padding:20px 22px 24px; }
+      .card h2 { font-size:1.45rem;margin-bottom:10px; }
+      .attributes { margin:12px 0; }
+      .actions { gap:10px; }
+      .action-button { min-width:0;flex:1;max-width:220px; }
+    }
+    @media (prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important;transition:none!important; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand"><div class="brand-mark" aria-hidden="true">↗</div><div>SwipeShop<div class="subtle">Second-hand finds, one card at a time</div></div></div>
+      <button id="open-cart" class="quiet-button" type="button" aria-haspopup="dialog">Cart <span id="cart-count" class="counter">0</span></button>
+    </header>
+    <div class="layout">
+      <aside aria-label="Feed settings">
+        <h1>Find your next favorite.</h1>
+        <p class="subtle">Choose a category, then pass or save each listing. Your feed updates from your choices.</p>
+        <div class="preferences-grid">
+          <div class="wide"><label for="category">Category</label><select id="category"><option value="">Loading categories…</option></select></div>
+          <div><label for="max-price">Max price · PLN</label><input id="max-price" type="number" min="0" step="5" placeholder="Any price"></div>
+          <div><label for="size">Size</label><input id="size" type="text" placeholder="Any size"></div>
+          <div class="wide"><label for="brands">Preferred brands</label><input id="brands" type="text" placeholder="Comma separated, optional"></div>
+        </div>
+        <p class="pref-note">Price and size are filters. Brand choices gently influence card order.</p>
+        <div class="session-row"><button id="start" class="primary-button" type="button">Start shopping</button></div>
+        <details class="import">
+          <summary>Import or refresh Vinted listings</summary>
+          <label for="search">Search words</label><input id="search" type="text" placeholder="e.g. kurtka adidas">
+          <label for="catalog-url">Or public catalogue URL</label><input id="catalog-url" type="url" placeholder="https://www.vinted.pl/catalog/…">
+          <label for="import-limit">Maximum listings</label><input id="import-limit" type="number" min="1" max="100" value="30">
+          <div class="form-actions"><button id="import" type="button" class="quiet-button">Scrape and import</button></div>
+          <p class="pref-note">Fetches successive public catalogue pages up to the requested maximum. Imported data is a snapshot.</p>
+        </details>
+      </aside>
+      <main class="main">
+        <div class="intro"><div class="eyebrow">A little more you, every swipe</div><h2 id="feed-heading">Your feed is ready when you are</h2></div>
+        <section id="stage" class="stage" aria-live="polite" aria-label="Recommended listing"></section>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+        <div class="tips"><span class="tip">← Pass</span><span class="tip">Add to cart →</span><span class="tip">Arrow keys work too</span></div>
+        <div id="actions" class="actions" hidden>
+          <button id="pass" class="action-button pass" type="button" aria-label="Pass on this listing">Pass</button>
+          <button id="like" class="action-button like" type="button" aria-label="Add listing to cart">Add to cart</button>
+        </div>
+        <button id="undo" class="quiet-button" type="button" hidden style="display:block;margin:14px auto 0">Undo last swipe</button>
+      </main>
+    </div>
+    <p class="footer-note">Listings are unique seller offers. Confirm availability and final price on the marketplace. This demo does not reserve items or take payment.</p>
+  </div>
+
+  <dialog id="cart-dialog" aria-labelledby="cart-title">
+    <div class="dialog-head"><h2 id="cart-title">Your saved listings</h2><button id="close-cart" class="quiet-button" type="button">Close</button></div>
+    <div class="dialog-body"><div id="cart-items"></div><div id="cart-total" class="cart-summary"></div><div id="handoff-links" class="handoff-links"></div></div>
+  </dialog>
+
+  <script>
+    (() => {
+      const $ = (selector) => document.querySelector(selector);
+      const state = { anonymousId: localStorage.getItem("swipe-shop-anon") || crypto.randomUUID(), sessionId: localStorage.getItem("swipe-shop-session"), category: localStorage.getItem("swipe-shop-category"), cards: [], index: 0, current: null, rendered: new Set(), lastAction: null, busy: false, dragging: null };
+      localStorage.setItem("swipe-shop-anon", state.anonymousId);
+      const stage = $("#stage"), status = $("#status"), actions = $("#actions"), undoButton = $("#undo");
+      const categorySelect = $("#category");
+
+      async function api(path, options = {}) {
+        const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`);
+        return body;
+      }
+      function message(text, kind = "") { status.textContent = text; status.className = `status ${kind}`; }
+      function escapeText(text) { return String(text ?? ""); }
+      function buildEmpty(title, copy) {
+        stage.innerHTML = "";
+        const box = document.createElement("div"); box.className = "empty";
+        const h = document.createElement("h2"); h.textContent = title;
+        const p = document.createElement("p"); p.textContent = copy;
+        box.append(h, p); stage.append(box); actions.hidden = true;
+      }
+      async function loadCategories() {
+        const data = await api("/catalog/categories");
+        categorySelect.replaceChildren();
+        for (const category of data) {
+          const option = document.createElement("option"); option.value = category.name; option.textContent = `${category.name} (${category.offer_count})`; categorySelect.append(option);
+        }
+        if (!data.length) {
+          const option = document.createElement("option"); option.value = ""; option.textContent = "Import listings first"; categorySelect.append(option);
+          $("#feed-heading").textContent = "Add listings to start browsing";
+          buildEmpty("Your catalogue is empty", "Use “Import or refresh Vinted listings” on the left to load a public category or search.");
+        }
+      }
+      async function updateCartCount() {
+        try { $("#cart-count").textContent = (await api(`/cart/${encodeURIComponent(state.anonymousId)}`)).item_count; }
+        catch (error) { message(error.message, "error"); }
+      }
+      function setBusy(busy) { state.busy = busy; $("#pass").disabled = busy; $("#like").disabled = busy; }
+      async function startSession() {
+        const category = categorySelect.value;
+        if (!category) { message("Import a category first.", "error"); return; }
+        try {
+          const session = await api("/sessions", { method: "POST", body: JSON.stringify({ anonymous_id: state.anonymousId, category }) });
+          state.sessionId = session.id; state.category = category; localStorage.setItem("swipe-shop-session", session.id); localStorage.setItem("swipe-shop-category", category); state.cards = []; state.index = 0; state.current = null; state.rendered.clear(); state.lastAction = null;
+          undoButton.hidden = true;
+          await loadFeed();
+        } catch (error) { message(error.message, "error"); }
+      }
+      async function loadFeed() {
+        if (!state.sessionId || state.busy) return;
+        state.busy = true;
+        $("#feed-heading").textContent = "Finding a few good matches…";
+        try {
+          const max = Number($("#max-price").value || 0);
+          const data = await api("/feed", { method: "POST", body: JSON.stringify({
+            session_id: state.sessionId, category: categorySelect.value || state.category, limit: 12,
+            max_price: max > 0 ? max : null, preferred_size: $("#size").value.trim() || null,
+            preferred_brands: $("#brands").value.split(",").map(x => x.trim()).filter(Boolean)
+          }) });
+          state.cards = data.cards; state.index = 0; state.current = null;
+          if (!state.cards.length) {
+            $("#feed-heading").textContent = "That’s everything for now";
+            buildEmpty("No more matching listings", "Try another category or loosen a filter, then start a fresh session.");
+            message("The feed applies session passes and cart exclusions.");
+            return;
+          }
+          $("#feed-heading").textContent = `${data.category} · a fresh batch`;
+          await showCurrent();
+        } catch (error) { message(error.message, "error"); }
+        finally { state.busy = false; }
+      }
+      async function showCurrent() {
+        if (state.index >= state.cards.length) { await loadFeed(); return; }
+        const card = state.cards[state.index]; state.current = card;
+        stage.innerHTML = "";
+        const article = document.createElement("article"); article.className = "card"; article.setAttribute("aria-label", `${card.title}, ${card.price_amount} ${card.currency}`); article.tabIndex = 0;
+        const passLabel = document.createElement("div"); passLabel.className = "swipe-label pass"; passLabel.textContent = "Pass";
+        const likeLabel = document.createElement("div"); likeLabel.className = "swipe-label like"; likeLabel.textContent = "Saved";
+        const picture = document.createElement("div"); picture.className = "card-image";
+        if (card.image_urls.length) { const image = document.createElement("img"); image.src = card.image_urls[0]; image.alt = card.title; image.draggable = false; picture.append(image); }
+        const copy = document.createElement("div"); copy.className = "card-copy";
+        const eyebrow = document.createElement("div"); eyebrow.className = "eyebrow"; eyebrow.textContent = [card.source, card.category, card.brand].filter(Boolean).join(" · ");
+        const title = document.createElement("h2"); title.textContent = card.title;
+        const price = document.createElement("div"); price.className = "price"; price.textContent = `${card.price_amount} ${card.currency}`;
+        copy.append(eyebrow, title, price);
+        if (card.buyer_total_amount) { const total = document.createElement("div"); total.className = "buyer-total"; total.textContent = `Buyer total shown: ${card.buyer_total_amount} ${card.currency}`; copy.append(total); }
+        const attrs = document.createElement("div"); attrs.className = "attributes"; attrs.textContent = [card.attributes.size && `Size ${card.attributes.size}`, card.attributes.condition, card.attributes.color && `Color ${card.attributes.color}`].filter(Boolean).join(" · ") || "Pre-loved listing";
+        const availability = document.createElement("div"); availability.className = "availability"; availability.textContent = "Availability is unconfirmed. Check the listing before you decide.";
+        const probability = document.createElement("div"); probability.className = "probability"; probability.textContent = `Purchase estimate ${Math.round(card.purchase_probability_estimate * 100)}% · a starter estimate`;
+        const link = document.createElement("a"); link.className = "card-link"; link.href = card.offer_url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "View listing details ↗";
+        copy.append(attrs, availability, probability, link);
+        article.append(passLabel, likeLabel, picture, copy); stage.append(article);
+        actions.hidden = false;
+        message(`Card ${state.index + 1} of ${state.cards.length} · swipe or choose a button.`);
+        if (!state.rendered.has(card.impression_id)) {
+          try { await api(`/impressions/${card.impression_id}/rendered`, { method: "POST" }); state.rendered.add(card.impression_id); }
+          catch (error) { message(error.message, "error"); }
+        }
+        attachPointer(article, passLabel, likeLabel);
+      }
+      async function decide(direction) {
+        if (state.busy || !state.current || !state.rendered.has(state.current.impression_id)) return;
+        setBusy(true);
+        const card = state.current, eventId = crypto.randomUUID();
+        const article = stage.querySelector(".card");
+        if (article) { article.style.transition = "transform .22s ease, opacity .22s ease"; article.style.transform = `translate(${direction * 120}vw, 24px) rotate(${direction * 18}deg)`; article.style.opacity = "0"; }
+        try {
+          await api("/events", { method: "POST", body: JSON.stringify({ event_id: eventId, session_id: state.sessionId, anonymous_id: state.anonymousId, event_type: direction < 0 ? "swipe_left" : "swipe_right", impression_id: card.impression_id, offer_id: card.id }) });
+          state.lastAction = { eventId, card, originalIndex: state.index };
+          state.cards.splice(state.index, 1);
+          undoButton.hidden = false;
+          if (direction > 0) { message("Added to your cart.", "success"); await updateCartCount(); }
+          else message("Passed. This listing is hidden for this session.");
+          if (state.index >= state.cards.length) {
+            state.current = null;
+            stage.replaceChildren(); actions.hidden = true;
+            state.busy = false; setBusy(false);
+            await loadFeed();
+          } else {
+            await showCurrent();
+          }
+        } catch (error) {
+          if (article) { article.style.transition = "transform .15s ease"; article.style.transform = ""; article.style.opacity = "1"; }
+          message(error.message, "error");
+        } finally { setBusy(false); }
+      }
+      function attachPointer(article, passLabel, likeLabel) {
+        const threshold = 105;
+        article.addEventListener("pointerdown", event => {
+          if (event.target.closest("a,button")) return;
+          state.dragging = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0 };
+          article.setPointerCapture(event.pointerId);
+          article.style.transition = "none";
+        });
+        article.addEventListener("pointermove", event => {
+          if (!state.dragging || state.dragging.pointerId !== event.pointerId) return;
+          const dx = event.clientX - state.dragging.startX, dy = event.clientY - state.dragging.startY;
+          state.dragging.dx = dx;
+          article.style.transform = `translate(${dx}px, ${dy * .2}px) rotate(${dx / 22}deg)`;
+          passLabel.style.opacity = dx < -20 ? Math.min(Math.abs(dx) / threshold, 1) : 0;
+          likeLabel.style.opacity = dx > 20 ? Math.min(dx / threshold, 1) : 0;
+        });
+        const finish = event => {
+          if (!state.dragging || state.dragging.pointerId !== event.pointerId) return;
+          const dx = state.dragging.dx; state.dragging = null;
+          if (Math.abs(dx) > threshold) { article.style.transition = "transform .2s ease, opacity .2s ease"; decide(dx > 0 ? 1 : -1); }
+          else { article.style.transition = "transform .18s ease"; article.style.transform = ""; passLabel.style.opacity = likeLabel.style.opacity = 0; }
+        };
+        article.addEventListener("pointerup", finish);
+        article.addEventListener("pointercancel", finish);
+      }
+      async function undo() {
+        const previous = state.lastAction;
+        if (!previous || state.busy) return;
+        setBusy(true);
+        try {
+          await api("/events", { method: "POST", body: JSON.stringify({ event_id: crypto.randomUUID(), session_id: state.sessionId, anonymous_id: state.anonymousId, event_type: "undo", undo_of: previous.eventId }) });
+          state.cards.splice(previous.originalIndex, 0, previous.card); state.index = previous.originalIndex; state.current = null; state.lastAction = null; undoButton.hidden = true;
+          await updateCartCount(); await showCurrent(); message("Last swipe undone.", "success");
+        } catch (error) { message(error.message, "error"); }
+        finally { setBusy(false); }
+      }
+      async function openCart() {
+        const dialog = $("#cart-dialog"), list = $("#cart-items"), summary = $("#cart-total"), links = $("#handoff-links");
+        list.textContent = "Loading cart…"; summary.textContent = ""; links.textContent = ""; dialog.showModal();
+        try {
+          const cart = await api(`/cart/${encodeURIComponent(state.anonymousId)}`); list.replaceChildren();
+          if (!cart.items.length) { list.textContent = "No saved listings yet. Swipe right on an item to add it."; }
+          for (const item of cart.items) {
+            const row = document.createElement("div"); row.className = "cart-row";
+            const image = document.createElement("img"); image.src = item.image_urls[0] || ""; image.alt = "";
+            const detail = document.createElement("div"), title = document.createElement("strong"), price = document.createElement("div"), open = document.createElement("a");
+            title.textContent = item.title; price.textContent = `${item.price_snapshot} ${item.currency}`; open.href = item.offer_url; open.target = "_blank"; open.rel = "noopener noreferrer"; open.textContent = "Open listing"; detail.append(title, price, open);
+            const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "Remove"; remove.addEventListener("click", async () => {
+              try { await api(`/cart/${encodeURIComponent(state.anonymousId)}/${encodeURIComponent(item.id)}?session_id=${encodeURIComponent(state.sessionId)}`, { method: "DELETE" }); await updateCartCount(); openCart(); }
+              catch (error) { message(error.message, "error"); }
+            });
+            row.append(image, detail, remove); list.append(row);
+          }
+          summary.textContent = cart.items.length ? `Seller-price subtotal · ${Object.entries(cart.seller_price_totals || {}).map(([currency, amount]) => `${amount} ${currency}`).join(" · ")}` : "";
+          if (cart.items.length && state.sessionId) {
+            const checkout = document.createElement("button"); checkout.className = "primary-button"; checkout.textContent = "Continue to marketplace listings";
+            checkout.addEventListener("click", async () => {
+              try {
+                const handoff = await api(`/checkout/${encodeURIComponent(state.anonymousId)}`, { method: "POST", body: JSON.stringify({ session_id: state.sessionId }) });
+                links.replaceChildren(); const note = document.createElement("p"); note.className = "pref-note"; note.textContent = handoff.message; links.append(note);
+                for (const listing of handoff.listings) { const a = document.createElement("a"); a.href = listing.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = `Review listing ${listing.offer_id} ↗`; links.append(a); }
+                if (handoff.skipped_stale_offer_ids.length) { const stale = document.createElement("p"); stale.className = "availability"; stale.textContent = "Some cart entries were not handed off because their catalogue snapshots are stale. Refresh those listings."; links.append(stale); }
+              } catch (error) { links.textContent = error.message; }
+            });
+            summary.append(checkout);
+          }
+        } catch (error) { list.textContent = error.message; }
+      }
+      async function importCatalog() {
+        const button = $("#import"); button.disabled = true; message("Fetching public catalogue pages…");
+        try {
+          const result = await api("/catalog/import", { method: "POST", body: JSON.stringify({ query: $("#search").value, category_url: $("#catalog-url").value || null, limit: Number($("#import-limit").value || 30) }) });
+          await loadCategories(); message(`Imported ${result.imported} listings. Choose a category to start.`, "success");
+          state.sessionId = null; localStorage.removeItem("swipe-shop-session"); state.feed = null; state.cards = []; buildEmpty("Listings imported", "Choose a category and press Start shopping.");
+        } catch (error) { message(error.message, "error"); }
+        finally { button.disabled = false; }
+      }
+      $("#start").addEventListener("click", startSession);
+      $("#pass").addEventListener("click", () => decide(-1));
+      $("#like").addEventListener("click", () => decide(1));
+      undoButton.addEventListener("click", undo);
+      $("#open-cart").addEventListener("click", openCart);
+      $("#close-cart").addEventListener("click", () => $("#cart-dialog").close());
+      $("#import").addEventListener("click", importCatalog);
+      document.addEventListener("keydown", event => {
+        if ($("#cart-dialog").open || event.target.matches("input,select,textarea")) return;
+        if (event.key === "ArrowLeft") decide(-1);
+        if (event.key === "ArrowRight") decide(1);
+        if ((event.key === "Backspace" || event.key.toLowerCase() === "u") && !undoButton.hidden) undo();
+      });
+      Promise.all([loadCategories(), updateCartCount()]).catch(error => message(error.message, "error"));
+      api("/health").then(() => message("Connected. Choose a category to begin.", "success")).catch(error => message(error.message, "error"));
+    })();
+  </script>
+</body>
+</html>

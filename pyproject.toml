@@ -3,21 +3,30 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pr-alg-vinted-scraper"
+name = "SwipeShop"
 version = "0.1.0"
-description = "Public Vinted Poland catalogue scraper and normalized offer interface"
+description = "Shop with swiping!"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4>=4.12,<5",
+    "fastapi>=0.115,<1",
     "httpx>=0.27,<1",
+    "psycopg[binary]>=3.2,<4",
     "pydantic>=2.7,<3",
+    "sqlalchemy>=2.0,<3",
     "streamlit>=1.36,<2",
+    "uvicorn[standard]>=0.30,<1",
 ]
 
 [project.scripts]
 vinted-scrape = "vinted_scraper.cli:main"
+scrape = "vinted_scraper.scrape_cli:main"
+swipe-shop-api = "vinted_scraper.api:main"
 
 [tool.setuptools.packages.find]
 include = ["vinted_scraper*"]
+
+[tool.setuptools.package-data]
+vinted_scraper = ["static/*.html"]
 

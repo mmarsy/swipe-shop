@@ -3,7 +3,8 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from urllib.parse import quote_plus, urljoin, urlparse
+from collections.abc import Iterator
+from urllib.parse import parse_qsl, quote_plus, urlencode, urljoin, urlparse, urlunparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -20,10 +21,10 @@ class ScrapeError(RuntimeError):
 
 
 class VintedScraper:
-    """Fetch one public Vinted Poland catalogue page and normalize its cards.
+    """Fetch successive public Vinted Poland catalogue pages and normalize cards.
 
-    The scraper makes a single bounded request, does not log in, follow private
-    APIs, or try to bypass access controls. Use a modest request rate.
+    Requests are bounded by the requested offer limit. The scraper does not log
+    in, follow private APIs, or try to bypass access controls. Use a modest rate.
     """
 
     def __init__(self, timeout: float = 20.0) -> None:
@@ -38,13 +39,38 @@ class VintedScraper:
             return category_url
         return f"{BASE_URL}/catalog?search_text={quote_plus(query.strip())}"
 
-    def scrape(self, query: str = "", *, category_url: str | None = None, limit: int = 20) -> list[Offer]:
-        if not 1 <= limit <= 100:
-            raise ValueError("limit must be between 1 and 100")
+    def scrape(self, query: str = "", *, category_url: str | None = None, limit: int = 100) -> list[Offer]:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        offers: list[Offer] = []
+        for page_offers in self.iter_pages(query, category_url=category_url, limit=limit):
+            offers.extend(page_offers)
+        return offers
+
+    def iter_pages(
+        self,
+        query: str = "",
+        *,
+        category_url: str | None = None,
+        limit: int | None = None,
+    ) -> Iterator[list[Offer]]:
+        """Yield unique offers a catalogue page at a time; ``None`` has no offer cap."""
+        if limit is not None and not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
         if not category_url and not query.strip():
             raise ValueError("Provide a search query or a Vinted catalog URL")
 
         url = self.search_url(query, category_url)
+        parsed_url = urlparse(url)
+        query_params = parse_qsl(parsed_url.query, keep_blank_values=True)
+        try:
+            start_page = max(1, int(next((value for key, value in query_params if key == "page"), "1")))
+        except ValueError:
+            start_page = 1
+        query_params = [(key, value) for key, value in query_params if key != "page"]
+
+        seen_ids: set[str] = set()
+        yielded = 0
         try:
             with httpx.Client(
                 timeout=self.timeout,
@@ -54,15 +80,31 @@ class VintedScraper:
                     "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.7",
                 },
             ) as client:
-                response = client.get(url)
-                response.raise_for_status()
+                page = start_page
+                while limit is None or yielded < limit:
+                    page_url = urlunparse(parsed_url._replace(query=urlencode([*query_params, ("page", str(page))])))
+                    response = client.get(page_url)
+                    response.raise_for_status()
+                    if urlparse(str(response.url)).hostname != "www.vinted.pl":
+                        raise ScrapeError("Vinted redirected away from www.vinted.pl; refusing to parse the response")
+
+                    try:
+                        page_offers = self.parse_catalog(response.text, str(response.url))
+                    except ScrapeError:
+                        if not yielded:
+                            raise
+                        break
+                    new_offers = [offer for offer in page_offers if offer.id not in seen_ids]
+                    if not new_offers:
+                        break
+                    if limit is not None:
+                        new_offers = new_offers[:limit - yielded]
+                    seen_ids.update(offer.id for offer in new_offers)
+                    yielded += len(new_offers)
+                    yield new_offers
+                    page += 1
         except httpx.HTTPError as exc:
             raise ScrapeError(f"Vinted request failed: {exc}") from exc
-
-        if urlparse(str(response.url)).hostname != "www.vinted.pl":
-            raise ScrapeError("Vinted redirected away from www.vinted.pl; refusing to parse the response")
-        offers = self.parse_catalog(response.text, str(response.url))
-        return offers[:limit]
 
     @classmethod
     def parse_catalog(cls, html: str, page_url: str = BASE_URL) -> list[Offer]:

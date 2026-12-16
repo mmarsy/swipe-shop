@@ -224,4 +224,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# Local development database and package build metadata
+*.sqlite3
+*.db
+*.egg-info/
+
 test*

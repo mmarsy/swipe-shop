@@ -13,7 +13,7 @@ class Offer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    source: Literal["vinted"] = "vinted"
+    source: Literal["vinted", "ebay"] = "vinted"
     title: str = Field(min_length=1)
     description: str | None = None
     brand: str | None = None

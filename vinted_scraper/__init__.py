@@ -1,4 +1,4 @@
-"""Public Vinted catalogue scraper and normalized offer models."""
+"""Marketplace catalogue scrapers and normalized offer models."""
 
 from .models import Offer
 from .scraper import VintedScraper
